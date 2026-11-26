@@ -442,6 +442,17 @@ impl HashEngine {
         HashEngine { buffer: [0; BLOCK_SIZE], h: ret, length }
     }
 
+    #[cfg(feature = "sha256-extern")]
+    fn process_block(&mut self) {
+        extern "C" {
+            /// Compresses the 64-byte block at `block` into the 8-word state at `state`.
+            fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; BLOCK_SIZE]);
+        }
+        // SAFETY: both pointers come from references to this engine's state and buffer.
+        unsafe { bitcoin_hashes_sha256_compress(&mut self.h, &self.buffer) }
+    }
+
+    #[cfg(not(feature = "sha256-extern"))]
     fn process_block(&mut self) {
         #[cfg(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64")))]
         {
@@ -459,6 +470,7 @@ impl HashEngine {
     }
 
     #[cfg(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64")))]
+    #[cfg_attr(feature = "sha256-extern", allow(dead_code))]
     #[target_feature(enable = "sha,sse2,ssse3,sse4.1")]
     unsafe fn process_block_simd_x86_intrinsics(&mut self) {
         // Code translated and based on from
@@ -717,23 +729,27 @@ impl HashEngine {
         _mm_storeu_si128(self.h.as_mut_ptr().add(4) as *mut __m128i, state1);
     }
 
-    // Algorithm copied from libsecp256k1
-    fn software_process_block(&mut self) {
-        debug_assert_eq!(self.buffer.len(), BLOCK_SIZE);
+    #[cfg_attr(feature = "sha256-extern", allow(dead_code))]
+    fn software_process_block(&mut self) { compress(&mut self.h, &self.buffer) }
+}
 
+/// The SHA-256 compression of one 64-byte `block` into `state`, in software (the algorithm of
+/// libsecp256k1). With the `sha256-extern` feature the engine calls
+/// `bitcoin_hashes_sha256_compress` instead, which a binary can implement with this function.
+pub fn compress(state: &mut [u32; 8], block: &[u8; BLOCK_SIZE]) {
         let mut w = [0u32; 16];
-        for (w_val, buff_bytes) in w.iter_mut().zip(self.buffer.chunks_exact(4)) {
+        for (w_val, buff_bytes) in w.iter_mut().zip(block.chunks_exact(4)) {
             *w_val = u32::from_be_bytes(buff_bytes.try_into().expect("4 byte slice"));
         }
 
-        let mut a = self.h[0];
-        let mut b = self.h[1];
-        let mut c = self.h[2];
-        let mut d = self.h[3];
-        let mut e = self.h[4];
-        let mut f = self.h[5];
-        let mut g = self.h[6];
-        let mut h = self.h[7];
+        let mut a = state[0];
+        let mut b = state[1];
+        let mut c = state[2];
+        let mut d = state[3];
+        let mut e = state[4];
+        let mut f = state[5];
+        let mut g = state[6];
+        let mut h = state[7];
 
         round!(a, b, c, d, e, f, g, h, 0x428a2f98, w[0]);
         round!(h, a, b, c, d, e, f, g, 0x71374491, w[1]);
@@ -804,19 +820,26 @@ impl HashEngine {
         round!(b, c, d, e, f, g, h, a, 0xc67178f2, w[15], w[13], w[8], w[0]);
         let _ = w[15]; // silence "unnecessary assignment" lint in macro
 
-        self.h[0] = self.h[0].wrapping_add(a);
-        self.h[1] = self.h[1].wrapping_add(b);
-        self.h[2] = self.h[2].wrapping_add(c);
-        self.h[3] = self.h[3].wrapping_add(d);
-        self.h[4] = self.h[4].wrapping_add(e);
-        self.h[5] = self.h[5].wrapping_add(f);
-        self.h[6] = self.h[6].wrapping_add(g);
-        self.h[7] = self.h[7].wrapping_add(h);
-    }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(h);
 }
 
 #[cfg(test)]
 mod tests {
+    /// The extern compression the engine calls with `sha256-extern`, here the software one.
+    #[cfg(feature = "sha256-extern")]
+    #[no_mangle]
+    extern "C" fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; 64]) {
+        // SAFETY: the engine passes its own state and buffer.
+        unsafe { super::compress(&mut *state, &*block) }
+    }
+
     use super::*;
     use crate::{sha256, Hash as _, HashEngine};
 

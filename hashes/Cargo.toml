@@ -25,6 +25,10 @@ schemars = ["actual-schemars", "alloc"]
 io = ["bitcoin-io"]
 # Smaller (but slower) implementation of sha256, sha512 and ripemd160
 small-hash = []
+# The SHA-256 compression is the extern "C" function `bitcoin_hashes_sha256_compress(state:
+# *mut [u32; 8], block: *const [u8; 64])`, which the final binary provides (a faster one for its
+# target, or one an emulator runs natively); `sha256::compress` is the software one.
+sha256-extern = []
 
 [package.metadata.docs.rs]
 all-features = true
