@@ -7,6 +7,8 @@
 use internals::slice::SliceExt;
 
 mod crypto;
+
+pub use crypto::compress;
 #[cfg(test)]
 mod tests;
 

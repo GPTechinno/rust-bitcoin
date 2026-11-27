@@ -1,3 +1,11 @@
+/// The extern compression the engine calls with `sha512-extern`, here the software one.
+#[cfg(feature = "sha512-extern")]
+#[no_mangle]
+extern "C" fn bitcoin_hashes_sha512_compress(state: *mut [u64; 8], block: *const [u8; 128]) {
+    // SAFETY: the engine passes its own state and a block of its input.
+    unsafe { super::compress(&mut *state, &*block) }
+}
+
 #[test]
 #[cfg(feature = "alloc")]
 #[cfg(feature = "hex")]
