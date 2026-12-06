@@ -29,6 +29,11 @@ small-hash = []
 # *mut [u32; 8], block: *const [u8; 64])`, which the final binary provides (a faster one for its
 # target, or one an emulator runs natively); `sha256::compress` is the software one.
 sha256-extern = []
+# The SHA-512 compression is the extern "C" function `bitcoin_hashes_sha512_compress(state:
+# *mut [u64; 8], block: *const [u8; 128])`, which the final binary provides (a faster one for its
+# target, or one an emulator runs natively); `sha512::compress` is the software one. SHA-384 and
+# SHA-512/256 use the same engine.
+sha512-extern = []
 
 [package.metadata.docs.rs]
 all-features = true
