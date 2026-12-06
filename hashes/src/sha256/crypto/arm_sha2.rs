@@ -14,6 +14,7 @@ use core::arch::aarch64::{
 
 /// Processes SHA256 blocks using ARM SHA2 intrinsics.
 #[target_feature(enable = "sha2")]
+#[cfg_attr(feature = "sha256-extern", allow(dead_code))]
 pub(super) unsafe fn process_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     // Code translated and based on from
     // https://github.com/noloader/SHA-Intrinsics/blob/4e754bec921a9f281b69bd681ca0065763aa911c/sha256-arm.c

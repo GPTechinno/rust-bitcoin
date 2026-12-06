@@ -19,6 +19,7 @@ use core::arch::x86_64::{
 
 /// Processes SHA256 blocks using x86 SHA-NI intrinsics.
 #[target_feature(enable = "sha,sse2,ssse3,sse4.1")]
+#[cfg_attr(feature = "sha256-extern", allow(dead_code))]
 pub(super) unsafe fn process_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     // Code translated and based on from
     // https://github.com/noloader/SHA-Intrinsics/blob/4899efc81d1af159c1fd955936c673139f35aea9/sha256-x86.c

@@ -299,6 +299,20 @@ impl Midstate {
 }
 
 impl HashEngine {
+    #[cfg(feature = "sha256-extern")]
+    pub(super) fn process_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+        extern "C" {
+            /// Compresses the 64-byte block at `block` into the 8-word state at `state`.
+            fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; BLOCK_SIZE]);
+        }
+        debug_assert!(!blocks.is_empty() && blocks.len() % BLOCK_SIZE == 0);
+        for block in blocks.bitcoin_as_chunks::<BLOCK_SIZE>().0 {
+            // SAFETY: both pointers come from references, to the state and to a whole block.
+            unsafe { bitcoin_hashes_sha256_compress(state, block) }
+        }
+    }
+
+    #[cfg(not(feature = "sha256-extern"))]
     pub(super) fn process_blocks(state: &mut [u32; 8], blocks: &[u8]) {
         #[cfg(feature = "std")]
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -472,7 +486,8 @@ impl HashEngine {
     }
 
     // Algorithm copied from libsecp256k1
-    fn software_process_block(state: &mut [u32; 8], blocks: &[u8]) {
+    #[cfg_attr(feature = "sha256-extern", allow(dead_code))]
+    pub(crate) fn software_process_block(state: &mut [u32; 8], blocks: &[u8]) {
         debug_assert!(!blocks.is_empty() && blocks.len() % BLOCK_SIZE == 0);
 
         for block in blocks.chunks_exact(BLOCK_SIZE) {
@@ -570,7 +585,16 @@ impl HashEngine {
         }
     }
 
+    // SHA256d of a single 64-byte input through the engine, whose blocks go to the extern
+    // compression.
+    #[cfg(feature = "sha256-extern")]
+    pub(crate) fn software_sha256d_64(out: &mut [u8; 32], input: &[u8; 64]) {
+        let first = super::Hash::hash(input);
+        *out = super::Hash::hash(first.as_byte_array()).to_byte_array();
+    }
+
     // Optimized scalar SHA256d of a single 64-byte input.
+    #[cfg(not(feature = "sha256-extern"))]
     #[rustfmt::skip]
     pub(crate) fn software_sha256d_64(out: &mut [u8; 32], input: &[u8; 64]) {
         let mut w = [0u32; 16];
