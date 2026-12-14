@@ -445,6 +445,17 @@ impl HashEngine {
         HashEngine { buffer: [0; BLOCK_SIZE], h: ret, length }
     }
 
+    #[cfg(feature = "sha256-extern")]
+    fn process_block(&mut self) {
+        extern "C" {
+            /// Compresses the 64-byte block at `block` into the 8-word state at `state`.
+            fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; BLOCK_SIZE]);
+        }
+        // SAFETY: both pointers come from references, to the state and to a whole block.
+        unsafe { bitcoin_hashes_sha256_compress(&mut self.h, &self.buffer) }
+    }
+
+    #[cfg(not(feature = "sha256-extern"))]
     #[allow(unused_assignments)]
     fn process_block(&mut self) {
         #[cfg(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64")))]
@@ -463,6 +474,7 @@ impl HashEngine {
     }
 
     #[cfg(all(feature = "std", any(target_arch = "x86", target_arch = "x86_64")))]
+    #[cfg_attr(feature = "sha256-extern", allow(dead_code))]
     #[target_feature(enable = "sha,sse2,ssse3,sse4.1")]
     unsafe fn process_block_simd_x86_intrinsics(&mut self) {
         // Code translated and based on from
@@ -723,7 +735,8 @@ impl HashEngine {
 
     // Algorithm copied from libsecp256k1
     #[allow(unused_assignments)]
-    fn software_process_block(&mut self) {
+    #[cfg_attr(feature = "sha256-extern", allow(dead_code))]
+    pub(crate) fn software_process_block(&mut self) {
         debug_assert_eq!(self.buffer.len(), BLOCK_SIZE);
 
         let mut w = [0u32; 16];
@@ -821,6 +834,20 @@ impl HashEngine {
 
 #[cfg(test)]
 mod tests {
+    /// The extern compression the engine calls with `sha256-extern`, here the software one.
+    #[cfg(feature = "sha256-extern")]
+    #[no_mangle]
+    extern "C" fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; 64]) {
+        let mut engine = super::HashEngine { buffer: [0; super::BLOCK_SIZE], h: [0; 8], length: 0 };
+        // SAFETY: the engine passes its own state and a block of its input.
+        unsafe {
+            engine.h = *state;
+            engine.buffer = *block;
+            engine.software_process_block();
+            *state = engine.h;
+        }
+    }
+
     use crate::{sha256, Hash, HashEngine};
 
     #[test]
