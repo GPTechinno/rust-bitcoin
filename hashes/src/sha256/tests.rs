@@ -3,6 +3,14 @@ use core::array;
 use super::*;
 use crate::{sha256, HashEngine};
 
+/// The extern compression the engine calls with `sha256-extern`, here the software one.
+#[cfg(feature = "sha256-extern")]
+#[no_mangle]
+extern "C" fn bitcoin_hashes_sha256_compress(state: *mut [u32; 8], block: *const [u8; 64]) {
+    // SAFETY: the engine passes its own state and a block of its input.
+    unsafe { sha256::HashEngine::software_process_block(&mut *state, &*block) }
+}
+
 #[test]
 #[cfg(feature = "alloc")]
 #[cfg(feature = "hex")]

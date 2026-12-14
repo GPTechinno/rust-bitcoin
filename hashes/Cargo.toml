@@ -21,6 +21,10 @@ alloc = ["hex?/alloc"]
 serde = ["dep:serde", "hex"]
 # Smaller (but slower) implementation of sha256, sha512 and ripemd160
 small-hash = []
+# The SHA-256 compression is the extern "C" function `bitcoin_hashes_sha256_compress(state:
+# *mut [u32; 8], block: *const [u8; 64])`, which the final binary provides (a faster one for its
+# target, or one an emulator runs natively); SHA256d of 64-byte inputs goes through it too.
+sha256-extern = []
 
 [dependencies]
 internals = { package = "bitcoin-internals", path = "../internals", version = "0.6.0" }
